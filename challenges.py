@@ -2,8 +2,10 @@
 """List the chunks of a PNG file as CSV: type, size, CRC, CRC_ref, entropy."""
 
 import argparse
+import os
+import struct
 import sys
-from typing import BinaryIO
+from typing import BinaryIO, Iterator
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -12,10 +14,41 @@ class PngError(Exception):
     """The file is not a valid PNG."""
 
 
+def type_name(chunk_type: bytes) -> str:
+    """The chunk type as text. Bytes outside ASCII are escaped instead of failing."""
+    return chunk_type.decode("ascii", errors="backslashreplace")
+
+
+def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[bytes, bytes, int]]:
+    """Yield (type, data, CRC) for each chunk, up to and including IEND."""
+    while True:
+        offset = f.tell()
+        header = f.read(8)
+        if not header:
+            return  # end of file, between two chunks
+        if len(header) < 8:
+            raise PngError(f"truncated chunk header at offset {offset:#x}")
+        size, chunk_type = struct.unpack(">I4s", header)
+        # Check the length before reading: a forged one could make read() allocate gigabytes.
+        if size + 4 > file_size - f.tell():  # data + 4-byte CRC
+            raise PngError(
+                f"chunk {type_name(chunk_type)} at offset {offset:#x}: "
+                f"length {size} goes past the end of the file"
+            )
+        data = f.read(size)
+        (crc,) = struct.unpack(">I", f.read(4))
+        yield chunk_type, data, crc
+        if chunk_type == b"IEND":
+            return
+
+
 def list_chunks(f: BinaryIO) -> None:
     if f.read(8) != PNG_SIGNATURE:
         raise PngError("not a PNG file (invalid signature)")
     print("type, size, CRC, CRC_ref, entropy")
+    file_size = os.fstat(f.fileno()).st_size
+    for chunk_type, data, crc in read_chunks(f, file_size):
+        print(f"{type_name(chunk_type)},{len(data)}")
 
 
 def main() -> int:
