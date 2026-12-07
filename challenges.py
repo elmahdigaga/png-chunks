@@ -24,6 +24,12 @@ def type_name(chunk_type: bytes) -> str:
     return chunk_type.decode("ascii", errors="backslashreplace")
 
 
+def warn(message: str) -> None:
+    """Report an anomaly on stderr. The listing goes on, with exit status 0."""
+    sys.stdout.flush()  # so that the warning comes after the rows already written
+    print(f"warning: {message}", file=sys.stderr)
+
+
 def entropy(data: bytes) -> float:
     """Shannon entropy of the data, in bits per byte (0 to 8)."""
     if not data:
@@ -73,19 +79,16 @@ def list_chunks(f: BinaryIO) -> None:
                 f"{entropy(data):.2f}",
             ]
         )
+        if not chunk_type.isalpha():  # the specification allows ASCII letters only
+            warn(f"chunk at offset {offset:#x}: invalid type {type_name(chunk_type)}")
         if crc != crc_ref:
-            print(
-                f"warning: chunk {type_name(chunk_type)} at offset {offset:#x}: CRC mismatch",
-                file=sys.stderr,
-            )
+            warn(f"chunk {type_name(chunk_type)} at offset {offset:#x}: CRC mismatch")
         last_type = chunk_type
 
-    # Anomalies that don't stop the listing: reported on stderr, exit status 0.
     if last_type != b"IEND":
-        print("warning: no IEND chunk, the file ends without its end marker", file=sys.stderr)
+        warn("no IEND chunk, the file ends without its end marker")
     elif f.tell() < file_size:
-        extra = file_size - f.tell()
-        print(f"warning: {extra} bytes after IEND, from offset {f.tell():#x}", file=sys.stderr)
+        warn(f"{file_size - f.tell()} bytes after IEND, from offset {f.tell():#x}")
 
 
 def main() -> int:

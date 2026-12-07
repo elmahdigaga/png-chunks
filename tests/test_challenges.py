@@ -1,6 +1,7 @@
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,31 @@ def test_shows_a_crc_mismatch():
     _, _, crc, crc_ref, _ = idat.split(",")
     assert crc != crc_ref
     assert err == "warning: chunk IDAT at offset 0x31: CRC mismatch\n"
+
+
+def test_warns_about_an_invalid_chunk_type(tmp_path):
+    # A chunk whose type holds a comma, inserted after IHDR, with a correct CRC
+    chunk_type = b"ab,1"
+    chunk = struct.pack(">I", 0) + chunk_type + struct.pack(">I", zlib.crc32(chunk_type))
+    png = basn0g01()
+    code, out, err = run(write_png(tmp_path, png[:33] + chunk + png[33:]))
+    assert code == 0
+    assert out.splitlines()[2] == '"ab,1",0,0x81623ba0,0x81623ba0,0.00'  # quoted by csv
+    assert err == "warning: chunk at offset 0x21: invalid type ab,1\n"
+
+
+def test_warnings_come_after_their_row():
+    # stdout and stderr sent to the same pipe, as with `2>&1`
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(DATA / "xcsn0g01.png")],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    lines = result.stdout.decode().splitlines()
+    assert lines[3].startswith("IDAT,")
+    assert lines[4] == "warning: chunk IDAT at offset 0x31: CRC mismatch"
+    assert lines[5].startswith("IEND,")
 
 
 def test_rejects_a_bad_signature():
