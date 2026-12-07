@@ -69,6 +69,14 @@ def test_truncated_file_lists_complete_chunks_first(tmp_path):
     assert err == "error: chunk IDAT at offset 0x31: length 91 goes past the end of the file\n"
 
 
+def test_truncated_chunk_header(tmp_path):
+    # Cut 3 bytes into gAMA's 8-byte header, which starts at offset 33 (0x21).
+    code, out, err = run(write_png(tmp_path, basn0g01()[:36]))
+    assert code == 1
+    assert out.splitlines() == [HEADER, ROWS[0]]
+    assert err == "error: truncated chunk header at offset 0x21\n"
+
+
 def test_forged_length_is_rejected(tmp_path):
     png = basn0g01()
     forged = png[:49] + struct.pack(">I", 2**31 - 1) + png[53:]  # IDAT claims 2 GB
