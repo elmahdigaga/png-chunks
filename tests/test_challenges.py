@@ -47,11 +47,12 @@ def test_lists_all_chunks():
 
 def test_shows_a_crc_mismatch():
     # xcsn0g01.png: a PngSuite file whose IDAT has a wrong CRC
-    code, out, _err = run(DATA / "xcsn0g01.png")
-    assert code == 0
+    code, out, err = run(DATA / "xcsn0g01.png")
+    assert code == 0  # reported, and the listing goes on
     idat = next(row for row in out.splitlines() if row.startswith("IDAT"))
     _, _, crc, crc_ref, _ = idat.split(",")
     assert crc != crc_ref
+    assert err == "warning: chunk IDAT at offset 0x31: CRC mismatch\n"
 
 
 def test_rejects_a_bad_signature():

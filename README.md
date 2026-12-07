@@ -67,7 +67,7 @@ Le script ne fait pas confiance au fichier. Le CSV va sur stdout, les messages s
 | Signature invalide | `error:`, aucune ligne | 1 |
 | Fichier tronqué | les chunks complets sont listés, puis `error:` avec l'offset | 1 |
 | Longueur plus grande que le fichier | idem, sans tenter de lire | 1 |
-| CRC faux | ligne normale, `CRC` ≠ `CRC_ref` | 0 |
+| CRC faux | ligne normale, `CRC` ≠ `CRC_ref`, et `warning:` | 0 |
 | IEND absent | `warning:` | 0 |
 | Données après IEND | `warning:` avec leur taille et leur offset | 0 |
 
@@ -98,5 +98,4 @@ fabriqués à partir d'eux : tronqué, longueur forgée, données après IEND, I
   (IHDR en premier, IDAT consécutifs), ni les valeurs d'IHDR, ni le flux compressé d'IDAT.
 - Un chunk est lu en entier. Une lecture par blocs garderait une mémoire constante même
   sur un très gros chunk.
-- Un CRC faux se voit dans les colonnes ; un avertissement sur stderr le rendrait plus visible.
 - Sur un petit chunk, l'entropie est plafonnée par log2(taille).

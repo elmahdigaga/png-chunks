@@ -32,8 +32,8 @@ def entropy(data: bytes) -> float:
     return sum(c / n * math.log2(n / c) for c in Counter(data).values())
 
 
-def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[bytes, bytes, int]]:
-    """Yield (type, data, CRC) for each chunk, up to and including IEND."""
+def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[int, bytes, bytes, int]]:
+    """Yield (offset, type, data, CRC) for each chunk, up to and including IEND."""
     while True:
         offset = f.tell()
         header = f.read(8)
@@ -50,7 +50,7 @@ def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[bytes, bytes, int
             )
         data = f.read(size)
         (crc,) = struct.unpack(">I", f.read(4))
-        yield chunk_type, data, crc
+        yield offset, chunk_type, data, crc
         if chunk_type == b"IEND":
             return
 
@@ -62,7 +62,7 @@ def list_chunks(f: BinaryIO) -> None:
     writer = csv.writer(sys.stdout, lineterminator="\n")
     file_size = os.fstat(f.fileno()).st_size
     last_type = None
-    for chunk_type, data, crc in read_chunks(f, file_size):
+    for offset, chunk_type, data, crc in read_chunks(f, file_size):
         crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
         writer.writerow(
             [
@@ -73,6 +73,11 @@ def list_chunks(f: BinaryIO) -> None:
                 f"{entropy(data):.2f}",
             ]
         )
+        if crc != crc_ref:
+            print(
+                f"warning: chunk {type_name(chunk_type)} at offset {offset:#x}: CRC mismatch",
+                file=sys.stderr,
+            )
         last_type = chunk_type
 
     # Anomalies that don't stop the listing: reported on stderr, exit status 0.
