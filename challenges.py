@@ -10,13 +10,23 @@ import sys
 import zlib
 from collections import Counter
 from collections.abc import Iterator
-from typing import BinaryIO
+from typing import BinaryIO, NamedTuple
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+BLOCK_SIZE = 1 << 20  # chunk data is read 1 MiB at a time
 
 
 class PngError(Exception):
     """The file is not a valid PNG."""
+
+
+class Chunk(NamedTuple):
+    offset: int
+    chunk_type: bytes
+    size: int
+    crc: int  # read from the file
+    crc_ref: int  # computed over the type and the data
+    entropy: float
 
 
 def type_name(chunk_type: bytes) -> str:
@@ -30,16 +40,19 @@ def warn(message: str) -> None:
     print(f"warning: {message}", file=sys.stderr)
 
 
-def entropy(data: bytes) -> float:
-    """Shannon entropy of the data, in bits per byte (0 to 8)."""
-    if not data:
+def entropy(counts: Counter[int]) -> float:
+    """Shannon entropy in bits per byte (0 to 8), from how many times each byte value occurs."""
+    n = sum(counts.values())
+    if not n:
         return 0.0
-    n = len(data)
-    return sum(c / n * math.log2(n / c) for c in Counter(data).values())
+    return sum(c / n * math.log2(n / c) for c in counts.values())
 
 
-def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[int, bytes, bytes, int]]:
-    """Yield (offset, type, data, CRC) for each chunk, up to and including IEND."""
+def read_chunks(f: BinaryIO, file_size: int) -> Iterator[Chunk]:
+    """Yield each chunk, up to and including IEND.
+    The data is read in blocks, and the CRC and byte counts are updated as it goes:
+    memory use doesn't depend on the size of the chunks.
+    """
     while True:
         offset = f.tell()
         header = f.read(8)
@@ -48,15 +61,24 @@ def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[int, bytes, bytes
         if len(header) < 8:
             raise PngError(f"truncated chunk header at offset {offset:#x}")
         size, chunk_type = struct.unpack(">I4s", header)
-        # Check the length before reading: a forged one could make read() allocate gigabytes.
+        # Check the length before reading: a forged one is reported at once, with its offset.
         if size + 4 > file_size - f.tell():  # data + 4-byte CRC
             raise PngError(
                 f"chunk {type_name(chunk_type)} at offset {offset:#x}: "
                 f"length {size} goes past the end of the file"
             )
-        data = f.read(size)
+        crc_ref = zlib.crc32(chunk_type)  # the CRC covers type + data, not the length
+        counts: Counter[int] = Counter()
+        remaining = size
+        while remaining:
+            block = f.read(min(remaining, BLOCK_SIZE))
+            if not block:  # the file got shorter while being read
+                raise PngError(f"chunk {type_name(chunk_type)} at offset {offset:#x}: truncated")
+            crc_ref = zlib.crc32(block, crc_ref)
+            counts.update(block)
+            remaining -= len(block)
         (crc,) = struct.unpack(">I", f.read(4))
-        yield offset, chunk_type, data, crc
+        yield Chunk(offset, chunk_type, size, crc, crc_ref, entropy(counts))
         if chunk_type == b"IEND":
             return
 
@@ -68,22 +90,22 @@ def list_chunks(f: BinaryIO) -> None:
     writer = csv.writer(sys.stdout, lineterminator="\n")
     file_size = os.fstat(f.fileno()).st_size
     last_type = None
-    for offset, chunk_type, data, crc in read_chunks(f, file_size):
-        crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
+    for chunk in read_chunks(f, file_size):
+        name = type_name(chunk.chunk_type)
         writer.writerow(
             [
-                type_name(chunk_type),
-                len(data),
-                f"0x{crc:08x}",
-                f"0x{crc_ref:08x}",
-                f"{entropy(data):.2f}",
+                name,
+                chunk.size,
+                f"0x{chunk.crc:08x}",
+                f"0x{chunk.crc_ref:08x}",
+                f"{chunk.entropy:.2f}",
             ]
         )
-        if not chunk_type.isalpha():  # the specification allows ASCII letters only
-            warn(f"chunk at offset {offset:#x}: invalid type {type_name(chunk_type)}")
-        if crc != crc_ref:
-            warn(f"chunk {type_name(chunk_type)} at offset {offset:#x}: CRC mismatch")
-        last_type = chunk_type
+        if not chunk.chunk_type.isalpha():  # the specification allows ASCII letters only
+            warn(f"chunk at offset {chunk.offset:#x}: invalid type {name}")
+        if chunk.crc != chunk.crc_ref:
+            warn(f"chunk {name} at offset {chunk.offset:#x}: CRC mismatch")
+        last_type = chunk.chunk_type
 
     if last_type != b"IEND":
         warn("no IEND chunk, the file ends without its end marker")

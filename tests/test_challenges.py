@@ -1,12 +1,16 @@
+import io
 import struct
 import subprocess
 import sys
+import tracemalloc
 import zlib
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
-from challenges import entropy
+import challenges
+from challenges import PNG_SIGNATURE, PngError, entropy, read_chunks
 
 DATA = Path(__file__).parent / "data"
 SCRIPT = Path(__file__).parent.parent / "challenges.py"
@@ -131,8 +135,31 @@ def test_warns_about_a_missing_iend(tmp_path):
     [(b"", 0.0), (b"aaaa", 0.0), (b"abab", 1.0), (bytes(range(256)), 8.0)],
 )
 def test_entropy(data, expected):
-    assert entropy(data) == expected
+    assert entropy(Counter(data)) == expected
 
 
 def test_entropy_of_constant_data_is_not_negative():
-    assert f"{entropy(b'x' * 10):.2f}" == "0.00"
+    assert f"{entropy(Counter(b'x' * 10)):.2f}" == "0.00"
+
+
+def test_memory_does_not_grow_with_chunk_size(tmp_path, monkeypatch):
+    monkeypatch.setattr(challenges, "BLOCK_SIZE", 2**16)  # 64 KiB blocks keep the test fast
+    data = bytes(2**20)  # a 1 MiB chunk
+    crc = zlib.crc32(b"IDAT" + data)
+    chunk = struct.pack(">I4s", len(data), b"IDAT") + data + struct.pack(">I", crc)
+    path = write_png(tmp_path, PNG_SIGNATURE + chunk)
+    with open(path, "rb") as f:
+        f.seek(len(PNG_SIGNATURE))
+        tracemalloc.start()
+        chunks = list(read_chunks(f, path.stat().st_size))
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+    assert chunks[0].crc == chunks[0].crc_ref == crc
+    assert peak < 2**18  # a 64 KiB block at a time, never the whole 1 MiB
+
+
+def test_file_shrinking_while_read():
+    # file_size promises more than the stream holds, as if the file got shorter meanwhile
+    stream = io.BytesIO(struct.pack(">I4s", 10, b"IDAT") + b"abc")
+    with pytest.raises(PngError, match="truncated"):
+        list(read_chunks(stream, file_size=100))

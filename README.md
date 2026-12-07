@@ -73,7 +73,10 @@ Le script ne fait pas confiance au fichier. Le CSV va sur stdout, les messages s
 | Données après IEND | `warning:` avec leur taille et leur offset | 0 |
 
 La longueur d'un chunk est comparée à ce qui reste dans le fichier avant toute lecture :
-sinon, un fichier de 164 octets qui annonce un chunk de 2 Go ferait allouer 2 Go.
+une longueur forgée, comme un chunk de 2 Go annoncé dans un fichier de 164 octets, est
+signalée tout de suite, avec son offset.
+Les données sont lues par blocs de 1 Mio : le CRC et le comptage des octets avancent au
+fil de la lecture, et la mémoire reste la même quelle que soit la taille d'un chunk.
 
 Pour les données après IEND, le script donne leur taille et leur offset, pour pouvoir les extraire.
 
@@ -97,6 +100,4 @@ fabriqués à partir d'eux : tronqué, longueur forgée, données après IEND, I
 
 - Le script vérifie la structure, pas le sens : il ne contrôle ni l'ordre des chunks
   (IHDR en premier, IDAT consécutifs), ni les valeurs d'IHDR, ni le flux compressé d'IDAT.
-- Un chunk est lu en entier. Une lecture par blocs garderait une mémoire constante même
-  sur un très gros chunk.
 - Sur un petit chunk, l'entropie est plafonnée par log2(taille).
