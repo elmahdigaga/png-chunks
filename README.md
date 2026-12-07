@@ -90,6 +90,8 @@ messages et les codes de sortie. Ils utilisent trois fichiers de
 (dont un CRC faux et une signature abîmée par un transfert 7 bits), et des fichiers
 fabriqués à partir d'eux : tronqué, longueur forgée, données après IEND, IEND absent.
 
+À chaque push, GitHub Actions relance les tests sous Python 3.9 et 3.15.
+
 ## Limites et pistes
 
 - Le script vérifie la structure, pas le sens : il ne contrôle ni l'ordre des chunks
