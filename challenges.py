@@ -2,9 +2,11 @@
 """List the chunks of a PNG file as CSV: type, size, CRC, CRC_ref, entropy."""
 
 import argparse
+import csv
 import os
 import struct
 import sys
+import zlib
 from typing import BinaryIO, Iterator
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -46,9 +48,11 @@ def list_chunks(f: BinaryIO) -> None:
     if f.read(8) != PNG_SIGNATURE:
         raise PngError("not a PNG file (invalid signature)")
     print("type, size, CRC, CRC_ref, entropy")
+    writer = csv.writer(sys.stdout, lineterminator="\n")
     file_size = os.fstat(f.fileno()).st_size
     for chunk_type, data, crc in read_chunks(f, file_size):
-        print(f"{type_name(chunk_type)},{len(data)}")
+        crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
+        writer.writerow([type_name(chunk_type), len(data), f"0x{crc:08x}", f"0x{crc_ref:08x}"])
 
 
 def main() -> int:
