@@ -75,6 +75,7 @@ Le script ne fait pas confiance au fichier. Le CSV va sur stdout, les messages s
 La longueur d'un chunk est comparée à ce qui reste dans le fichier avant toute lecture :
 une longueur forgée, comme un chunk de 2 Go annoncé dans un fichier de 164 octets, est
 signalée tout de suite, avec son offset.
+
 Les données sont lues par blocs de 1 Mio : le CRC et le comptage des octets avancent au
 fil de la lecture, et la mémoire reste la même quelle que soit la taille d'un chunk.
 
