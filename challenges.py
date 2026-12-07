@@ -3,10 +3,12 @@
 
 import argparse
 import csv
+import math
 import os
 import struct
 import sys
 import zlib
+from collections import Counter
 from typing import BinaryIO, Iterator
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -19,6 +21,14 @@ class PngError(Exception):
 def type_name(chunk_type: bytes) -> str:
     """The chunk type as text. Bytes outside ASCII are escaped instead of failing."""
     return chunk_type.decode("ascii", errors="backslashreplace")
+
+
+def entropy(data: bytes) -> float:
+    """Shannon entropy of the data, in bits per byte (0 to 8)."""
+    if not data:
+        return 0.0
+    n = len(data)
+    return sum(c / n * math.log2(n / c) for c in Counter(data).values())
 
 
 def read_chunks(f: BinaryIO, file_size: int) -> Iterator[tuple[bytes, bytes, int]]:
@@ -52,7 +62,13 @@ def list_chunks(f: BinaryIO) -> None:
     file_size = os.fstat(f.fileno()).st_size
     for chunk_type, data, crc in read_chunks(f, file_size):
         crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
-        writer.writerow([type_name(chunk_type), len(data), f"0x{crc:08x}", f"0x{crc_ref:08x}"])
+        writer.writerow([
+            type_name(chunk_type),
+            len(data),
+            f"0x{crc:08x}",
+            f"0x{crc_ref:08x}",
+            f"{entropy(data):.2f}",
+        ])
 
 
 def main() -> int:
