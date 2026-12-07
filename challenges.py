@@ -50,7 +50,7 @@ def entropy(counts: Counter[int]) -> float:
 
 def read_chunks(f: BinaryIO, file_size: int) -> Iterator[Chunk]:
     """Yield each chunk, up to and including IEND.
-    
+
     The data is read in blocks, and the CRC and byte counts are updated as it goes:
     memory use doesn't depend on the size of the chunks.
     """
