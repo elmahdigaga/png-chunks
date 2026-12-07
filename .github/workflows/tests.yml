@@ -3,6 +3,19 @@ name: tests
 on: [push, pull_request]
 
 jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+
   test:
     name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-24.04
@@ -15,4 +28,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt
-      - run: pytest
+      - run: coverage run -m pytest
+      - run: coverage combine
+      - run: coverage report

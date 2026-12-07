@@ -1,2 +1,19 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.mypy]
+strict = true
+files = ["challenges.py", "tests"]
+
+[tool.coverage.run]
+branch = true
+include = ["challenges.py"]
+patch = ["subprocess"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 100

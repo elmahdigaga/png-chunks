@@ -21,7 +21,9 @@ ROWS = [  # basn0g01.png, from PngSuite
 
 def run(path):
     """Run the script on a file. Returns (exit status, stdout, stderr)."""
-    result = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(path)], check=False, capture_output=True
+    )
     # Decoded by hand: text=True would turn \r\n into \n and hide a line-ending bug.
     return result.returncode, result.stdout.decode(), result.stderr.decode()
 
@@ -45,9 +47,9 @@ def test_lists_all_chunks():
 
 def test_shows_a_crc_mismatch():
     # xcsn0g01.png: a PngSuite file whose IDAT has a wrong CRC
-    code, out, err = run(DATA / "xcsn0g01.png")
+    code, out, _err = run(DATA / "xcsn0g01.png")
     assert code == 0
-    idat = [row for row in out.splitlines() if row.startswith("IDAT")][0]
+    idat = next(row for row in out.splitlines() if row.startswith("IDAT"))
     _, _, crc, crc_ref, _ = idat.split(",")
     assert crc != crc_ref
 
@@ -64,15 +66,13 @@ def test_truncated_file_lists_complete_chunks_first(tmp_path):
     code, out, err = run(write_png(tmp_path, basn0g01()[:60]))
     assert code == 1
     assert out.splitlines() == [HEADER, *ROWS[:2]]
-    assert err == (
-        "error: chunk IDAT at offset 0x31: length 91 goes past the end of the file\n"
-    )
+    assert err == "error: chunk IDAT at offset 0x31: length 91 goes past the end of the file\n"
 
 
 def test_forged_length_is_rejected(tmp_path):
     png = basn0g01()
     forged = png[:49] + struct.pack(">I", 2**31 - 1) + png[53:]  # IDAT claims 2 GB
-    code, out, err = run(write_png(tmp_path, forged))
+    code, _out, err = run(write_png(tmp_path, forged))
     assert code == 1
     assert "length 2147483647 goes past the end of the file" in err
 

@@ -9,7 +9,8 @@ import struct
 import sys
 import zlib
 from collections import Counter
-from typing import BinaryIO, Iterator
+from collections.abc import Iterator
+from typing import BinaryIO
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -63,13 +64,15 @@ def list_chunks(f: BinaryIO) -> None:
     last_type = None
     for chunk_type, data, crc in read_chunks(f, file_size):
         crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
-        writer.writerow([
-            type_name(chunk_type),
-            len(data),
-            f"0x{crc:08x}",
-            f"0x{crc_ref:08x}",
-            f"{entropy(data):.2f}",
-        ])
+        writer.writerow(
+            [
+                type_name(chunk_type),
+                len(data),
+                f"0x{crc:08x}",
+                f"0x{crc_ref:08x}",
+                f"{entropy(data):.2f}",
+            ]
+        )
         last_type = chunk_type
 
     # Anomalies that don't stop the listing: reported on stderr, exit status 0.
