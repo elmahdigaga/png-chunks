@@ -60,6 +60,7 @@ def list_chunks(f: BinaryIO) -> None:
     print("type, size, CRC, CRC_ref, entropy")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     file_size = os.fstat(f.fileno()).st_size
+    last_type = None
     for chunk_type, data, crc in read_chunks(f, file_size):
         crc_ref = zlib.crc32(chunk_type + data)  # the CRC covers type + data, not the length
         writer.writerow([
@@ -69,6 +70,14 @@ def list_chunks(f: BinaryIO) -> None:
             f"0x{crc_ref:08x}",
             f"{entropy(data):.2f}",
         ])
+        last_type = chunk_type
+
+    # Anomalies that don't stop the listing: reported on stderr, exit status 0.
+    if last_type != b"IEND":
+        print("warning: no IEND chunk, the file ends without its end marker", file=sys.stderr)
+    elif f.tell() < file_size:
+        extra = file_size - f.tell()
+        print(f"warning: {extra} bytes after IEND, from offset {f.tell():#x}", file=sys.stderr)
 
 
 def main() -> int:
