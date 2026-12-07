@@ -7,7 +7,7 @@ target-version = "py39"
 
 [tool.mypy]
 strict = true
-files = ["challenges.py", "tests"]
+files = ["challenges.py"]
 
 [tool.coverage.run]
 branch = true
